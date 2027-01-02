@@ -1,0 +1,2 @@
+const L=require('./lab.js'),fs=require('fs'),m={};for(let p=0;p<4;p++)for(const [v,s,R] of JSON.parse(fs.readFileSync((process.env.DATA||'./data')+'/dev'+p+'.json')))for(const [g,A] of Object.entries({US:L.US,EU:L.EU,FX:L.FX,CM:L.CM}))if(A.includes(s))(m[g+' '+v]=m[g+' '+v]||[]).push(...R.map(x=>({t:x[0],tx:x[1],r:x[2],g:x[3]})));
+const r=Object.entries(m).map(([k,R])=>[k,L.st(R.sort((a,b)=>a.t-b.t))]).filter(x=>x[1].n>50).sort((a,b)=>b[1].t-a[1].t);console.log(r.length);for(const x of r.slice(0,45))console.log(x[0].padEnd(62),L.fmt(x[1]));
