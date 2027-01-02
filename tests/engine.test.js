@@ -1,6 +1,6 @@
 // node --test tests/*.test.js
 const test = require('node:test'), assert = require('node:assert');
-const { Engine, track, lots, kyiv, nyHour } = require('../engine.js');
+const { Engine, track, lots, kyiv, nyHour, marketOpen } = require('../engine.js');
 const T = (s) => Date.parse(s) / 1000;
 
 test('час Києва і Нью-Йорка з літнім часом', () => {
@@ -40,4 +40,8 @@ test('сигнали коректні, не частіше одного на д�
     assert.ok(!days.has(k.day)); days.add(k.day);
   }
   assert.deepEqual(half, all.slice(0, half.length));
+});
+test('вихідні: п\'ятниця 17:00 - неділя 17:00 за Нью-Йорком', () => {
+  for (const [a, v] of [['2026-07-17T20:55Z', true], ['2026-07-17T21:00Z', false], ['2026-07-18T04:30Z', false], ['2026-07-19T04:30Z', false], ['2026-07-19T20:55Z', false], ['2026-07-19T21:00Z', true], ['2026-07-20T04:30Z', true], ['2026-07-17T04:30Z', true],
+    ['2026-01-16T21:55Z', true], ['2026-01-16T22:00Z', false], ['2026-01-17T12:00Z', false], ['2026-01-18T21:55Z', false], ['2026-01-18T22:00Z', true]]) assert.equal(marketOpen(T(a)), v, a);
 });

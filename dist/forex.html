@@ -6,6 +6,7 @@
 <title>Форекс-рішення</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#23201d);--ink:light-dark(#14110f,#f3efe9);--mut:light-dark(#5d5650,#b0a79d);--line:light-dark(#cfc9c1,#3d3833);--buy:light-dark(#0b6b43,#3fbf87);--sell:light-dark(#b92d16,#ff7a61)}
+[hidden]{display:none!important}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
 .wrap{max-width:1160px;margin:auto;padding:20px max(4vw,16px) 56px}
@@ -37,14 +38,15 @@ th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line)
 <header><h1>Форекс-рішення</h1><span class="mut" id="clock"></span></header>
 <div class="warn"><b>Тільки демо-рахунок.</b> На даних 2023–2026 ця стратегія втрачала гроші: −39R за 197 угод. Деталі внизу.</div>
 <p id="status" role="status" class="mut"></p>
+<p id="acc" role="status"></p>
 <div class="pairs" id="pairs"></div>
 
 <section class="box" id="setup">
   <h2>Налаштування</h2>
-  <p>Потрібен безкоштовний ключ котирувань: зареєструйтеся на <a href="https://twelvedata.com/pricing" target="_blank" rel="noopener" style="color:inherit">twelvedata.com</a>, скопіюйте API key і вставте сюди. Він зберігається лише у вашому браузері та надсилається тільки Twelve Data.</p>
+  <p class="web">Потрібен безкоштовний ключ котирувань: зареєструйтеся на <a href="https://twelvedata.com/pricing" target="_blank" rel="noopener" style="color:inherit">twelvedata.com</a>, скопіюйте API key і вставте сюди. Він зберігається лише у вашому браузері та надсилається тільки Twelve Data.</p>
   <form class="form" id="form">
-    <label>API key<input id="key" type="password" autocomplete="off" required></label>
-    <label>Баланс, $<input id="balance" type="number" min="1" step="any" required></label>
+    <label class="web">API key<input id="key" type="password" autocomplete="off" required></label>
+    <label class="web">Баланс, $<input id="balance" type="number" min="1" step="any" required></label>
     <label>Ризик на угоду, %<input id="risk" type="number" min="0.1" max="1" step="0.05" required></label>
     <button class="main">Зберегти</button>
   </form>
@@ -62,7 +64,7 @@ th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line)
   <div class="scroll"><table><thead><tr><th>Період</th><th>Угод</th><th>Прибуткових</th><th>Разом</th><th>Найбільша просадка</th></tr></thead><tbody>
   <tr><td>2018–2022</td><td>189</td><td>36%</td><td>+2,6R</td><td>23R</td></tr>
   <tr><td>2023–2026</td><td>197</td><td>34%</td><td>−39,3R</td><td>48R</td></tr></tbody></table></div>
-  <p style="margin-top:10px"><small>R = ризик однієї угоди. За ризику 0,5% від початкового балансу −39R означає приблизно −20%. EURUSD і GBPUSD, 5-хвилинні дані OANDA, зі спредом 1,0 та 1,4 пункту. Роки 2023–2026 під час налаштування не використовувалися. Фільтр за середніми EMA/SMA 100/200 теж перевірено: усі 16 варіантів у 2023–2026 збиткові, тому EMA тут лише підказка.</small></p>
+  <p style="margin-top:10px"><small>R = ризик однієї угоди. За ризику 0,5% від початкового балансу −39R означає приблизно −20%. EURUSD і GBPUSD, 5-хвилинні дані OANDA, зі спредом 1,0 та 1,4 пункту. Роки 2023–2026 під час налаштування не використовувалися. Фільтр за середніми EMA/SMA 100/200 теж перевірено: усі 16 варіантів у 2023–2026 збиткові, тому EMA тут лише підказка. Так само перевірено 13 індикаторів на 1H і 4H та правила входу з відео Dark Trader і Dshwchk: частка прибуткових часто 40–45%, але після спреду у 2023–2026 надійного плюса немає.</small></p>
 </section>
 </div>
 <script>
@@ -126,6 +128,13 @@ th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line)
     const b = usCache[y] || (usCache[y] = [nthSunday(y, 2, 2, 7), nthSunday(y, 10, 1, 6)]);
     const k = t - (t >= b[0] && t < b[1] ? 14400 : 18000);
     return (((k % 86400) + 86400) % 86400) / 3600;
+  }
+  // Форекс закритий з п'ятниці 17:00 до неділі 17:00 за Нью-Йорком.
+  // Деякі джерела малюють свічки й на вихідних, їх треба відкидати.
+  function marketOpen(t) {
+    const h = nyHour(t), d = (Math.floor((t - 18000) / 86400) + 4) % 7; // день за Нью-Йорком (взимку)
+    const day = nyHour(t) < 1 && nyHour(t - 3600) > 22 && (((t - 18000) % 86400) / 3600) >= 23 ? (d + 1) % 7 : d;
+    return !(day === 6 || (day === 5 && h >= 17) || (day === 0 && h < 17));
   }
   function kyiv(t) {
     const k = t + kyivOffset(t);
@@ -466,12 +475,12 @@ th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line)
     return Math.floor((balance * riskPct) / 100 / (Math.abs(entry - sl) * 100000) * 100) / 100;
   }
 
-  return { Engine, track, lots, kyiv, kyivOffset, nyHour, DEFAULTS };
+  return { Engine, track, lots, kyiv, kyivOffset, nyHour, marketOpen, DEFAULTS };
 });
 </script>
 <script>
 {
-const { Engine, track, lots, kyiv, kyivOffset } = SMC;
+const { Engine, track, lots, kyiv, kyivOffset, marketOpen } = SMC;
 const PAIRS = [
   { id: 'EURUSD', api: 'EUR/USD', spread: 1.0 },
   { id: 'GBPUSD', api: 'GBP/USD', spread: 1.4 },
@@ -484,6 +493,14 @@ const store = {
 };
 let cfg = store.get('cfg', { key: '', balance: 10000, risk: 0.5 });
 const st = {};
+// Сторінку відкрито через міст MT5 (mt5/mt5_bridge.py): котирування й баланс беремо з термінала
+const MT5 = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+let live = null;
+async function bridge(path) {
+  const r = await fetch(path), j = await r.json();
+  if (!r.ok) throw new Error(j.error || 'міст MT5 не відповідає');
+  return j;
+}
 let audio = null, busy = false, timer = null;
 const now = () => Math.floor(Date.now() / 1000);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
@@ -503,7 +520,7 @@ async function request(p, size, end) {
     const e = new Error(j.message || 'невідома відповідь'); e.code = j.code; throw e;
   }
   return j.values.map((v) => ({ t: Date.parse(v.datetime.replace(' ', 'T') + 'Z') / 1000, o: +v.open, h: +v.high, l: +v.low, c: +v.close }))
-    .filter((b) => b.t + 300 <= now() && [b.t, b.o, b.h, b.l, b.c].every(Number.isFinite))
+    .filter((b) => b.t + 300 <= now() && marketOpen(b.t) && [b.t, b.o, b.h, b.l, b.c].every(Number.isFinite))
     .sort((a, b) => a.t - b.t);
 }
 function merge(a, b) {
@@ -512,22 +529,32 @@ function merge(a, b) {
   return [...m.values()].sort((x, y) => x.t - y.t).slice(-NEED - 2000);
 }
 async function load(p) {
-  let bars = (st[p.id] && st[p.id].bars) || store.get('bars-' + p.id, []).map((x) => ({ t: x[0], o: x[1], h: x[2], l: x[3], c: x[4] }));
-  const last = bars.length ? bars[bars.length - 1].t : 0;
-  const miss = Math.ceil((now() - last) / 300) + 2;
-  if (miss < PAGE && bars.length >= NEED) bars = merge(bars, await request(p, Math.max(5, miss)));
-  else {
-    bars = await request(p, PAGE);
-    while (bars.length && bars.length < NEED) {
-      const more = await request(p, PAGE, bars[0].t - 300), n = bars.length;
-      bars = merge(bars, more);
-      if (bars.length === n) break;
-    }
-  }
-  store.set('bars-' + p.id, bars.map((b) => [b.t, b.o, b.h, b.l, b.c]));
+  let bars;
+  if (MT5) {
+    const old = (st[p.id] && st[p.id].bars) || [], miss = old.length ? Math.ceil((now() - old[old.length - 1].t) / 300) + 2 : NEED;
+    const j = await bridge(`/bars?pair=${p.id}&n=${Math.min(NEED, Math.max(5, miss))}`);
+    bars = merge(old, j.bars.map((x) => ({ t: x[0], o: x[1], h: x[2], l: x[3], c: x[4] })).filter((b) => b.t + 300 <= now() && marketOpen(b.t)));
+    if (bars.length < 5000) throw new Error(`MT5 віддав замало історії (${bars.length} свічок). Відкрийте графік ${p.id} M5 і прокрутіть його назад`);
+  } else bars = await history(p);
   const opts = { spreadPips: p.spread }, e = new Engine(opts), sigs = [];
   bars.forEach((b, i) => { const s = e.push(b); if (s) sigs.push({ s, i }); });
   st[p.id] = { bars, e, sigs: sigs.map(({ s, i }) => ({ ...s, pair: p.id, res: track(s, bars.slice(i + 1, i + 300), opts) })) };
+}
+async function history(p) {
+  let bars = (st[p.id] && st[p.id].bars) || store.get('b2-' + p.id, []).map((x) => ({ t: x[0], o: x[1], h: x[2], l: x[3], c: x[4] }));
+  const save = () => store.set('b2-' + p.id, bars.map((b) => [b.t, b.o, b.h, b.l, b.c]));
+  const miss = bars.length ? Math.ceil((now() - bars[bars.length - 1].t) / 300) + 2 : Infinity;
+  if (miss >= PAGE) { bars = await request(p, PAGE); save(); }
+  else bars = merge(bars, await request(p, Math.max(5, miss)));
+  // Дозавантажуємо історію; якщо вичерпано ліміт, наступна спроба продовжить із цього місця
+  while (bars.length && bars.length < NEED) {
+    say(`Завантажую історію ${p.id}: ${Math.round(bars.length / NEED * 100)}%. Перший раз це триває 1–2 хвилини.`);
+    const more = await request(p, PAGE, bars[0].t - 300), n = bars.length;
+    bars = merge(bars, more); save();
+    if (bars.length === n) break;
+  }
+  save();
+  return bars;
 }
 
 function decide(p) {
@@ -543,8 +570,7 @@ function decide(p) {
     return { kind: 'hold', s, title: 'Угода в роботі', text: `Сигнал був о ${hm(s.t)}. Якщо ви його пропустили, не наздоганяйте ціну.`, why };
   }
   if (today) return { kind: 'wait', title: 'На сьогодні все', text: { sl: 'Сигнал закрився по стопу.', tp: 'Сигнал дійшов до тейка.', time: 'Сигнал закрито за часом.' }[s.res.status] + ' За правилами лише одна угода на день у парі.', why };
-  const wd = (k.day + 4) % 7;
-  if (wd === 0 || wd === 6) return { kind: 'wait', title: 'Ринок закритий', text: 'Повертайтеся в понеділок о 09:00.', why };
+  if (!marketOpen(t)) return { kind: 'wait', title: 'Ринок закритий', text: 'Повертайтеся в понеділок о 09:00.', why };
   if (x.t && t - x.t > 1200) return { kind: 'wait', title: 'Дані застарілі', text: `Остання свічка закрилася о ${hm(x.t, true)}. Не торгуйте, поки дані не оновляться.`, why };
   if (!d.e.inWindow(k.hour)) return { kind: 'wait', title: 'Чекаємо', text: 'Зараз не час для входу. Програма шукає угоди з 09:00 до 12:00 і з 14:00 до 17:00 за Києвом.', why };
   const live = [1, -1].map((q) => x.setup[q] && [q, x.setup[q]]).filter(Boolean);
@@ -557,9 +583,9 @@ function render() {
   for (const p of PAIRS) {
     if (!st[p.id]) continue;
     const r = decide(p), s = r.s, x = st[p.id].e.state();
-    $('p-' + p.id).textContent = `${px(x.price)} о ${hm(x.t)}`;
+    if (!live) $('p-' + p.id).textContent = `${px(x.price)} о ${hm(x.t)}`;
     const list = '<ul>' + r.why.filter(Boolean).map((w) => `<li>${esc(w)}</li>`).join('') + '</ul>';
-    const nums = s && `<div class="nums"><div>Вхід<b>${px(s.entry)}</b></div><div>Лот<b>${lots(cfg.balance, cfg.risk, s.entry, s.sl).toFixed(2)}</b></div><div>Стоп-лосс<b>${px(s.sl)}</b></div><div>Тейк-профіт<b>${px(s.tp)}</b></div></div>`;
+    const nums = s && `<div class="nums"><div>Вхід<b>${px(s.entry)}</b></div><div>Лот<b>${lots(live ? live.balance : cfg.balance, cfg.risk, s.entry, s.sl).toFixed(2)}</b></div><div>Стоп-лосс<b>${px(s.sl)}</b></div><div>Тейк-профіт<b>${px(s.tp)}</b></div></div>`;
     let h;
     if (r.kind === 'go') h = `<div class="act ${s.dir === 1 ? 'buy' : 'sell'}">${s.dir === 1 ? 'Купуйте' : 'Продавайте'} зараз</div><p>Сигнал о ${hm(s.t)}, діє до ${hm(s.t + FRESH)}. Ризик ${s.stopPips.toFixed(1)} п., прибуток/ризик ${s.rr.toFixed(1)}. Закрити до 22:00.</p>${nums}<p><b>Перевірте календар новин:</b> якщо протягом 30 хвилин виходить важлива новина, не відкривайте.</p>`;
     else h = `<div class="act">${esc(r.title)}</div><p>${esc(r.text)}</p>${r.kind === 'hold' ? nums : ''}`;
@@ -602,9 +628,18 @@ function alertUser(id, s) {
   try { if ('Notification' in window && Notification.permission === 'granted') new Notification(t, { body: `Стоп ${px(s.sl)}, тейк ${px(s.tp)}` }); } catch (e) { /* мобільний Chrome не дозволяє такі сповіщення */ }
 }
 
+async function pulse() {
+  try {
+    live = await bridge('/live');
+    $('acc').textContent = `MT5: ${live.server}, ${live.demo ? 'демо' : 'НЕ ДЕМО'}. Баланс ${live.balance.toFixed(2)}, зараз ${live.equity.toFixed(2)} ${live.currency}.`;
+    for (const p of PAIRS) { const q = live.ticks[p.id]; if (q) $('p-' + p.id).textContent = `${px(q.bid)} / ${px(q.ask)}, спред ${((q.ask - q.bid) * 1e4).toFixed(1)}`; }
+  } catch (e) { live = null; $('acc').textContent = 'Зв\'язок з MT5 втрачено: ' + e.message + '. Не торгуйте, поки він не відновиться.'; }
+  setTimeout(pulse, 2000);
+}
+
 async function tick() {
   clearTimeout(timer);
-  if (!cfg.key) { say('Щоб почати, додайте ключ котирувань.'); return; }
+  if (!MT5 && !cfg.key) { say('Щоб почати, додайте ключ котирувань.'); return; }
   if (busy) return;
   busy = true; say('Завантажую котирування…');
   let wait = 0;
@@ -629,9 +664,13 @@ $('bell').onclick = async () => {
   if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
   $('bell').textContent = 'Звук увімкнено';
 };
-document.addEventListener('visibilitychange', () => { if (!document.hidden && cfg.key) tick(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && (MT5 || cfg.key)) tick(); });
 addEventListener('resize', () => render());
 setInterval(() => { $('clock').textContent = hm(now()) + ' за Києвом'; if (now() % 30 === 0) render(); }, 1000);
+if (MT5) {
+  document.querySelectorAll('.web').forEach((e) => { e.hidden = true; }); $('key').required = false; $('balance').required = false;
+  pulse();
+}
 tick();
 }
 </script>

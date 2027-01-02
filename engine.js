@@ -59,6 +59,13 @@
     const k = t - (t >= b[0] && t < b[1] ? 14400 : 18000);
     return (((k % 86400) + 86400) % 86400) / 3600;
   }
+  // Форекс закритий з п'ятниці 17:00 до неділі 17:00 за Нью-Йорком.
+  // Деякі джерела малюють свічки й на вихідних, їх треба відкидати.
+  function marketOpen(t) {
+    const h = nyHour(t), d = (Math.floor((t - 18000) / 86400) + 4) % 7; // день за Нью-Йорком (взимку)
+    const day = nyHour(t) < 1 && nyHour(t - 3600) > 22 && (((t - 18000) % 86400) / 3600) >= 23 ? (d + 1) % 7 : d;
+    return !(day === 6 || (day === 5 && h >= 17) || (day === 0 && h < 17));
+  }
   function kyiv(t) {
     const k = t + kyivOffset(t);
     return { day: Math.floor(k / 86400), hour: (((k % 86400) + 86400) % 86400) / 3600 };
@@ -398,5 +405,5 @@
     return Math.floor((balance * riskPct) / 100 / (Math.abs(entry - sl) * 100000) * 100) / 100;
   }
 
-  return { Engine, track, lots, kyiv, kyivOffset, nyHour, DEFAULTS };
+  return { Engine, track, lots, kyiv, kyivOffset, nyHour, marketOpen, DEFAULTS };
 });
