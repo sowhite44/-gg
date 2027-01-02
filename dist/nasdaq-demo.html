@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nasdaq і S&amp;P: демо</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#23201d);--ink:light-dark(#14110f,#f3efe9);--mut:light-dark(#5d5650,#b0a79d);--line:light-dark(#cfc9c1,#3d3833);--buy:light-dark(#0b6b43,#3fbf87);--sell:light-dark(#b92d16,#ff7a61)}
+[hidden]{display:none!important}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1160px;margin:auto;padding:20px max(4vw,16px) 56px}
+header{display:flex;flex-wrap:wrap;gap:4px 20px;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+h1{font-size:24px;margin:0;line-height:1.1}h2{font-size:21px;margin:0 0 10px;line-height:1.2}
+p{margin:0 0 10px}.mut{color:var(--mut)}small{font-size:14px}
+.warn{background:#c8371e;color:#fff;padding:12px 16px;margin-bottom:16px}
+.pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.box{background:var(--panel);padding:18px}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.act{font-size:clamp(32px,7vw,46px);font-weight:700;line-height:1.05;margin:10px 0 6px}
+.buy{color:var(--buy)}.sell{color:var(--sell)}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:2px solid var(--ink);margin:12px 0}
+.nums div{padding:8px 0;border-bottom:1px solid var(--line)}.nums b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+ul{margin:8px 0 12px;padding-left:20px}li{margin:3px 0}
+canvas{width:100%;height:220px;display:block;margin-top:10px}
+button,input{font:inherit;min-height:44px;border:1px solid var(--ink);background:transparent;color:inherit;padding:8px 14px;border-radius:0}
+button{cursor:pointer}button.main{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid #c8371e;outline-offset:2px}
+.pos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}.meter{height:10px;background:var(--line);margin:4px 0 2px}.meter i{display:block;height:100%;background:var(--ink)}.meter.bad i{background:var(--sell)}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px 24px}.stats b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;align-items:end}
+label{display:block;font-size:14px}label input{width:100%;margin-top:4px;font-size:16px}
+section{margin-top:16px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);white-space:nowrap}th{border-bottom:2px solid var(--ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>Nasdaq і S&amp;P: сигнали</h1><span class="mut" id="clock"></span></header>
+<p id="status" role="status" class="mut"></p>
+<div class="pairs" id="pairs"></div>
+
+<section class="box">
+  <div class="top"><h2>Демо-рахунок</h2><span class="mut" id="phase"></span></div>
+  <p id="dtext"></p>
+  <div class="stats" id="stats"></div>
+  <canvas id="chart" hidden role="img" aria-label="Баланс демо-рахунку"></canvas>
+  <div class="scroll"><table id="log" hidden><thead><tr><th>Вхід (Київ)</th><th>Ринок</th><th>Дія</th><th>Ризик</th><th>Закрито</th><th>Чому</th><th>Результат</th></tr></thead><tbody></tbody></table></div>
+  <p style="margin-top:10px"><small class="mut">Програма рахує демо сама за котируваннями, навіть якщо сторінка була закрита. Вхід береться на 5 хвилин пізніше сигналу, бо угоду відкриває людина. Угоди у вашому терміналі вона не бачить.</small></p>
+</section>
+
+<section class="box" id="setup">
+  <h2>Налаштування</h2>
+  <p>Потрібен ключ котирувань Twelve Data. Він зберігається лише у вашому браузері й надсилається тільки Twelve Data.</p>
+  <form class="form" id="form">
+    <label>API key<input id="key" type="password" autocomplete="off" required></label>
+    <button class="main">Зберегти</button>
+    <button id="bell" type="button">Увімкнути звук і сповіщення</button>
+    <button id="reset" type="button">Почати демо заново</button>
+  </form>
+  <p style="margin-top:12px"><small class="mut">Звук і сповіщення працюють, поки сторінка відкрита.</small></p>
+</section>
+
+<section class="box">
+  <h2>Чого чекати</h2>
+  <!--EVIDENCE-->
+</section>
+</div>
+<script>
+/*
+ * VWAP-імпульс для Nasdaq і S&P 500 та віртуальний рахунок за правилами FundingPips 2 Step Standard.
+ * Один код для програми, демо й перевірки на історії.
+ * Свічки: закриті 5-хвилинні {t, o, h, l, c, v}, t = відкриття, секунди UTC, сесія 09:30-16:00 Нью-Йорка.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.VWAP = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const RULES = { width: 1.3, stop: 0.3, days: 14, late: 1, cost: 1e-4 }; // late: вхід на 5 хв пізніше сигналу, бо угоду відкриває людина
+  const FUND = { balance: 5000, risk: 0.0075, targets: [0.08, 0.05], day: 0.05, max: 0.1, minDays: 3 };
+  const SLOTS = 78;
+
+  const cache = {};
+  function sunday(y, m, n, h) { const f = new Date(Date.UTC(y, m, 1)).getUTCDay(); return Date.UTC(y, m, 1 + ((7 - f) % 7) + 7 * (n - 1), h) / 1000; }
+  function nyOffset(t) {
+    const y = new Date(t * 1000).getUTCFullYear(), b = cache[y] || (cache[y] = [sunday(y, 2, 2, 7), sunday(y, 10, 1, 6)]);
+    return t >= b[0] && t < b[1] ? -14400 : -18000;
+  }
+  function ny(t) { const s = t + nyOffset(t), day = Math.floor(s / 86400); return { day, min: Math.floor((s - day * 86400) / 60), dow: (day + 4) % 7 }; }
+  // Скорочені сесії (до 13:00): день після Дня подяки, 24 грудня, 3 липня. У такі дні не торгуємо
+  function halfDay(day) {
+    const d = new Date(day * 864e5), m = d.getUTCMonth(), n = d.getUTCDate(), w = d.getUTCDay();
+    return (m === 10 && w === 5 && n >= 23 && n <= 29) || (m === 11 && n === 24 && w > 0 && w < 6) || (m === 6 && n === 3 && w > 0 && w < 5);
+  }
+
+  function sessions(bars) {
+    const out = []; let s = null, pv = 0, vv = 0;
+    for (const b of bars) {
+      const k = ny(b.t), i = (k.min - 570) / 5;
+      if (i < 0 || i >= SLOTS || i % 1) continue;
+      if (!s || s.day !== k.day) { s = { day: k.day, b: [], vw: [], n: 0, h: -Infinity, l: Infinity, o: b.o }; out.push(s); pv = vv = 0; }
+      const v = b.v || 1; pv += (b.h + b.l + b.c) / 3 * v; vv += v;
+      s.b[i] = b; s.vw[i] = pv / vv; s.n++; s.last = i; s.h = Math.max(s.h, b.h); s.l = Math.min(s.l, b.l); s.c = b.c;
+    }
+    return out;
+  }
+
+  // Повертає угоди й поточні рівні. Майбутніх свічок рушій не бачить: рішення на закритті свічки, виконання на відкритті наступної
+  function run(bars, opts) {
+    const R = { ...RULES, ...opts }, all = sessions(bars), trades = [], full = []; let view = null;
+    all.forEach((s, n) => {
+      const today = n === all.length - 1, prev = full.slice(-R.days), y = full[full.length - 1];
+      if (prev.length === R.days && !halfDay(s.day) && s.b[0]) {
+        const atr = prev.reduce((a, p) => a + p.h - p.l, 0) / R.days, k = atr * R.stop, hi = Math.max(s.o, y.c), lo = Math.min(s.o, y.c);
+        const zone = (m) => { let a = 0, c = 0; for (const p of prev) if (p.b[m]) { a += Math.abs(p.b[m].c / p.o - 1); c++; } a = a / c * R.width; return [hi * (1 + a), lo * (1 - a)]; };
+        let tr = null;
+        for (let i = 0; i <= s.last; i++) {
+          const b = s.b[i]; if (!b) continue;
+          if (tr && tr.status === 'closing') { tr.status = 'closed'; tr.exit = b.o; tr.exitT = b.t; tr.atOpen = true; tr = null; }
+          if (tr && tr.status === 'pending' && i >= tr.slot) { tr.status = 'open'; tr.entry = b.o; tr.entryT = b.t; tr.sl = b.o - tr.dir * k; }
+          if (tr && tr.status === 'open') {
+            if (tr.dir > 0 ? b.l <= tr.sl : b.h >= tr.sl) { Object.assign(tr, { status: 'closed', why: 'stop', exit: tr.dir > 0 ? Math.min(b.o, tr.sl) : Math.max(b.o, tr.sl), exitT: b.t }); tr = null; }
+            else if (i === SLOTS - 1) { Object.assign(tr, { status: 'closed', why: 'end', exit: b.c, exitT: b.t }); tr = null; }
+          }
+          if ((i + 1) % 6) continue;
+          const z = zone(i), up = Math.max(z[0], s.vw[i]), dn = Math.min(z[1], s.vw[i]);
+          if (tr) { if (tr.status === 'open' && (tr.dir > 0 ? b.c < up : b.c > dn)) { tr.status = 'closing'; tr.why = 'vwap'; tr.closeSig = b.t + 300; } }
+          else if (i < SLOTS - 6) {
+            const d = b.c > up ? 1 : b.c < dn ? -1 : 0;
+            if (d) { tr = { day: s.day, sig: b.t + 300, slot: i + 1 + R.late, dir: d, price: b.c, k, kp: k / b.c, status: 'pending' }; trades.push(tr); }
+          }
+        }
+        // Сесія вже минула, а свічок бракує: закриваємо за останньою відомою ціною
+        if (tr && !today) { if (tr.status === 'pending') trades.pop(); else Object.assign(tr, { status: 'closed', why: 'end', exit: s.c, exitT: s.b[s.last].t }); }
+        if (today) { const m = Math.min(SLOTS - 1, Math.floor(s.last / 6) * 6 + 5), z = zone(m); view = { day: s.day, t: s.b[s.last].t + 300, price: s.c, vwap: s.vw[s.last], up: z[0], dn: z[1], full: s.n >= SLOTS * 0.8 }; }
+      }
+      if (s.n >= SLOTS * 0.8 && !halfDay(s.day)) full.push(s);
+    });
+    for (const t of trades) { t.cost = R.cost; if (t.status === 'closed') t.r = mark(t, t.exit); }
+    return { trades, view, sessions: full.length };
+  }
+  const mark = (t, p) => (t.dir * (p - t.entry) - t.cost * t.entry) / t.k;
+
+  // Рахунок: markets = {id: {bars, trades}}, start = час початку. Рахує по 5-хвилинних свічках із плаваючим результатом
+  function account(markets, start, fund) {
+    const F = { ...FUND, ...fund }, at = new Map(), log = [], curve = [], phases = [];
+    const slot = (t) => { let x = at.get(t); if (!x) at.set(t, x = { b: {}, i: [] }); return x; };
+    for (const id in markets) {
+      for (const b of markets[id].bars) if (b.t >= start) slot(b.t).b[id] = b;
+      for (const t of markets[id].trades) if (t.entryT >= start) slot(t.entryT).i.push([id, t]);
+    }
+    let eq = 0, ds = 0, day = -1, ph = 0, skip = -1, open = [], days = new Set(), state = 'run';
+    const finish = (o, r, t, why) => { eq += o.w * (r - o.p); Object.assign(o, { p: r, r, pnl: o.w * r * F.balance, done: true, exitT: t, why }); };
+    for (const t of [...at.keys()].sort((a, b) => a - b)) {
+      const { b, i } = at.get(t), d = ny(t).day;
+      if (d !== day) { day = d; ds = eq; }
+      if (d === skip || state !== 'run') continue;
+      for (const o of open) if (o.t.exitT === t && o.t.atOpen) finish(o, o.t.r, t, 'vwap');
+      open = open.filter((o) => !o.done);
+      for (const [id, x] of i) {
+        let rest = 0; for (const o of open) rest += o.w * Math.max(0, 1.05 + o.p);
+        const room = Math.min(eq - rest - (ds - (F.day - 0.005) * (1 + ds)), eq - rest + F.max - 0.003) / 1.1, w = Math.min(F.risk, room);
+        const o = { id, t: x, w, p: 0, phase: ph };
+        if (w < F.risk * 0.25) { log.push({ ...o, w: 0, skipped: true }); continue; }
+        open.push(o); log.push(o); days.add(d);
+      }
+      let worst = 0;
+      for (const o of open) { const q = b[o.id]; if (q) worst += o.w * Math.min(0, Math.max(mark(o.t, o.t.dir > 0 ? q.l : q.h), mark(o.t, o.t.sl), -9) - o.p); }
+      const low = eq + worst;
+      if (low <= -F.max || low <= ds - F.day * (1 + ds)) { state = 'fail'; for (const o of open) finish(o, mark(o.t, o.t.sl), t, 'limit'); open = []; curve.push([t, eq, ph]); break; }
+      for (const o of open) { const q = b[o.id]; if (o.t.exitT === t && !o.t.atOpen) finish(o, o.t.r, t, o.t.why); else if (q) { const m = mark(o.t, q.c); eq += o.w * (m - o.p); o.p = m; } }
+      open = open.filter((o) => !o.done);
+      if (eq >= F.targets[ph] && days.size >= F.minDays) {
+        for (const o of open) finish(o, o.p, t, 'target');
+        open = []; curve.push([t, eq, ph]); phases.push({ t, eq, days: days.size }); ph++; skip = d;
+        if (ph === F.targets.length) { state = 'pass'; break; }
+        eq = ds = 0; days = new Set(); continue;
+      }
+      if (eq <= -F.max + 0.015 && !open.length) { state = 'fail'; curve.push([t, eq, ph]); break; }
+      curve.push([t, eq, ph]);
+    }
+    return { state, phase: Math.min(ph, F.targets.length - 1), eq, ds, day, days: days.size, open, log, curve, phases, F };
+  }
+  // Який ризик дозволено на нову угоду зараз (частка початкового балансу)
+  function allowed(a, day) {
+    const F = a.F, ds = day === a.day ? a.ds : a.eq; let rest = 0; for (const o of a.open) rest += o.w * Math.max(0, 1.05 + o.p);
+    const w = Math.min(F.risk, Math.min(a.eq - rest - (ds - (F.day - 0.005) * (1 + ds)), a.eq - rest + F.max - 0.003) / 1.1);
+    return a.state === 'run' && w >= F.risk * 0.25 ? w : 0;
+  }
+  return { run, account, allowed, mark, ny, nyOffset, halfDay, RULES, FUND };
+});
+</script>
+<script>
+{
+const V = VWAP, SYM = [{ id: 'QQQ', name: 'NAS100', full: 'Nasdaq' }, { id: 'SPY', name: 'SPX500', full: 'S&P 500' }];
+const START = Date.UTC(2027, 0, 4, 5) / 1000; // понеділок 4 січня 2027, 00:00 Нью-Йорка
+const GO = 600, PAGE = 5000;
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* без кешу теж працюємо */ } },
+};
+let key = (store.get('cfg', {}) || {}).key || '', start = store.get('vw-start', START), lotv = store.get('vw-lot', {});
+const st = {}; let acc = null, busy = false, timer = null, audio = null, lastTry = 0, retry = 0;
+const now = () => Math.floor(Date.now() / 1000);
+const local = (t, o) => new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', ...o }).format(new Date(t * 1000));
+const hm = (t) => local(t, { hour: '2-digit', minute: '2-digit' });
+const dm = (t) => local(t, { day: '2-digit', month: '2-digit' });
+const num = (v, d = 2) => Math.abs(v).toFixed(d).replace('.', ',');
+const usd = (v, sign) => (v < -0.004 ? '−' : sign ? '+' : '') + '$' + num(v);
+const pct = (v, d = 2) => num(v * 100, d) + '%';
+const say = (t) => { $('status').textContent = t; };
+const nyAt = (day, min) => { const t = day * 86400 + min * 60 + 18000; return t - 18000 - V.nyOffset(t); };
+const HOL = new Set(['2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24']);
+const trading = (day) => { const d = new Date(day * 864e5), w = d.getUTCDay(); return w > 0 && w < 6 && !HOL.has(d.toISOString().slice(0, 10)) && !V.halfDay(day); };
+function nextOpen(t) { let { day, min } = V.ny(t); if (min >= 570) day++; while (!trading(day)) day++; return nyAt(day, 570); }
+
+$('key').value = key;
+$('pairs').innerHTML = SYM.map((p) => `<article class="box"><div class="top"><h2>${p.name}</h2><span class="mut" id="p-${p.id}"></span></div><div id="d-${p.id}"><div class="act">Немає даних</div><p>Додайте ключ у налаштуваннях.</p></div>
+<div id="n-${p.id}" hidden><div class="nums"><div>Ризик<b id="r-${p.id}"></b></div><div>Стоп від ціни входу<b id="s-${p.id}"></b></div><div>Ціна стопа<b id="sp-${p.id}"></b></div><div>Лот<b id="l-${p.id}"></b></div></div>
+<div class="pos"><label>Ціна ${p.name} у терміналі<input id="px-${p.id}" type="number" inputmode="decimal" step="any" min="0"></label><label>$ за 1 пункт на 1 лот<input id="lv-${p.id}" type="number" inputmode="decimal" step="any" min="0" value="${lotv[p.id] || ''}"></label></div>
+<p style="margin-top:8px"><small class="mut">Скільки доларів коштує пункт на 1 лот, дивіться в MT5: правою кнопкою на ${p.name} → «Специфікація».</small></p></div></article>`).join('');
+
+async function request(id, size, end) {
+  const q = new URLSearchParams({ symbol: id, interval: '5min', outputsize: size, timezone: 'UTC', apikey: key });
+  if (end) q.set('end_date', new Date(end * 1000).toISOString().slice(0, 19));
+  const r = await fetch('https://api.twelvedata.com/time_series?' + q), j = await r.json();
+  if (!Array.isArray(j.values)) { const e = new Error(j.message || 'невідома відповідь'); e.code = j.code; throw e; }
+  return j.values.map((v) => [Date.parse(v.datetime.replace(' ', 'T') + 'Z') / 1000, +v.open, +v.high, +v.low, +v.close, +v.volume]).filter((b) => b[0] + 300 <= now() && b.slice(0, 5).every(Number.isFinite));
+}
+async function load(p) {
+  const from = start - 45 * 86400, k = 'vw-' + p.id, m = new Map((st[p.id] ? st[p.id].raw : store.get(k, [])).map((b) => [b[0], b]));
+  const add = (a) => { for (const b of a) m.set(b[0], b); };
+  const last = m.size ? Math.max(...m.keys()) : 0, miss = last ? Math.ceil((now() - last) / 300) + 2 : PAGE;
+  add(await request(p.id, Math.min(PAGE, Math.max(5, miss))));
+  for (let g = 0; g < 12 && m.size && Math.min(...m.keys()) > from + 4 * 86400; g++) { const n = m.size; try { add(await request(p.id, PAGE, Math.min(...m.keys()) - 300)); } catch (e) { if (e.code === 400) break; throw e; } if (m.size === n) break; }
+  const raw = [...m.values()].filter((b) => b[0] >= from).sort((a, b) => a[0] - b[0]);
+  store.set(k, raw);
+  const bars = raw.map((b) => ({ t: b[0], o: b[1], h: b[2], l: b[3], c: b[4], v: b[5] }));
+  st[p.id] = { raw, bars, ...V.run(bars) };
+}
+
+function decide(p) {
+  const t = now(), s = st[p.id], k = V.ny(t), v = s.view, on = trading(k.day) && k.min >= 570 && k.min < 960;
+  const tr = s.trades[s.trades.length - 1], x = tr && tr.day === k.day ? tr : null, name = x && (x.dir > 0 ? 'купівлю' : 'продаж');
+  const done = acc.phases[acc.phases.length - 1];
+  if (acc.state === 'fail') return { a: 'Демо зупинено', x: 'Рахунок дійшов до ліміту збитку. Нові угоди не відкривайте. Щоб спробувати ще раз, натисніть «Почати демо заново».' };
+  if (acc.state === 'pass') return { a: 'Обидві фази пройдено', x: 'Демо завершено.' };
+  if (done && V.ny(done.t).day === k.day) return { a: 'Ціль узято', x: 'Закрийте все, що відкрито. Наступна фаза почнеться з нової сесії.' };
+  if (!on) return { a: 'Ринок закритий', x: `Наступна сесія: ${dm(nextOpen(t))} о ${hm(nextOpen(t))} за Києвом. Перше рішення через пів години після відкриття.` };
+  if (k.min < 600) return { a: 'Чекайте', x: `Перше рішення о ${hm(nyAt(k.day, 600))}.` };
+  if (!v || v.day !== k.day || t - v.t > 720) return { a: 'Дані запізнюються', x: 'Нових угод не відкривайте. Якщо угода вже є, стоп має стояти в терміналі.' };
+  const next = `Наступна перевірка о ${hm(Math.ceil((t + 1) / 1800) * 1800)}.`;
+  if (x) {
+    const e = acc.log.find((o) => o.t === x), w = e ? e.w : V.allowed(acc, k.day);
+    if (x.status === 'closing' || (x.why === 'vwap' && t - x.closeSig < GO)) return { a: 'Закривайте зараз', c: 'sell', x: `Закрийте ${name}: ціна повернулась у звичний діапазон або за VWAP. ${next}`, id: 'c' + x.closeSig };
+    if (x.status !== 'closed') {
+      if (!w) return { a: 'Пропустіть', x: `Сигнал є, але ще одна угода може порушити ліміт рахунку. ${next}` };
+      if (k.min >= 950) return { a: 'Закривайте', c: 'sell', x: `Закрийте ${name} до ${hm(nyAt(k.day, 960))}: через ніч не тримаємо.`, id: 'e' + k.day };
+      if (t - x.sig < GO) return { a: x.dir > 0 ? 'Купуйте зараз' : 'Продавайте зараз', c: x.dir > 0 ? 'buy' : 'sell', x: `Сигнал о ${hm(x.sig)}, діє до ${hm(x.sig + GO)}. Стоп поставте одразу. Тейка немає: програма скаже, коли закривати.`, tr: x, w, id: 'o' + x.sig };
+      return { a: 'Тримайте', x: `${x.dir > 0 ? 'Купівля' : 'Продаж'} від ${hm(x.sig)}. ${next} Якщо ви пропустили вхід, не наздоганяйте.` };
+    }
+    if (x.why === 'stop' && t - x.exitT < 1500) return { a: 'Стоп', x: `Угода закрилася по стопу. ${next}` };
+  }
+  if (k.min >= 930) return { a: 'На сьогодні все', x: 'Нових входів уже не буде.' };
+  return { a: 'Чекайте', x: `Угоди немає. ${next}` };
+}
+const shown = {};
+function size(p) {
+  const r = shown[p.id]; if (!r || !r.tr) return;
+  const price = +$('px-' + p.id).value, lv = +$('lv-' + p.id).value, risk = r.w * acc.F.balance;
+  $('r-' + p.id).textContent = usd(risk); $('s-' + p.id).textContent = pct(r.tr.kp, 3);
+  $('sp-' + p.id).textContent = price ? num(price * (1 - r.tr.dir * r.tr.kp), 1) : 'введіть ціну';
+  const lot = price && lv ? Math.floor(risk / (price * r.tr.kp * lv) * 100) / 100 : null;
+  $('l-' + p.id).textContent = lot === null ? '—' : lot < 0.01 ? 'менше 0,01: пропустіть' : num(lot);
+}
+for (const p of SYM) { $('px-' + p.id).oninput = () => size(p); $('lv-' + p.id).oninput = () => { lotv[p.id] = +$('lv-' + p.id).value; store.set('vw-lot', lotv); size(p); }; }
+
+function render() {
+  if (!SYM.every((p) => st[p.id])) return;
+  for (const p of SYM) {
+    const r = decide(p), v = st[p.id].view; shown[p.id] = r;
+    $('p-' + p.id).textContent = v ? `${p.id} ${num(v.price)} о ${hm(v.t)}` : '';
+    const live = v && v.day === V.ny(now()).day, rel = (q) => (q >= v.price ? '+' : '−') + pct(Math.abs(q / v.price - 1));
+    $('d-' + p.id).innerHTML = `<div class="act ${r.c || ''}">${r.a}</div><p>${r.x}</p>` + (live ? `<ul><li>Ціна ${v.price > v.vwap ? 'вище' : 'нижче'} VWAP</li><li>Рівень купівлі: ${rel(Math.max(v.up, v.vwap))} від поточної ціни</li><li>Рівень продажу: ${rel(Math.min(v.dn, v.vwap))} від поточної ціни</li></ul>` : '');
+    $('n-' + p.id).hidden = !r.tr; size(p);
+    const a = store.get('vw-alert', {});
+    if (r.id && a[p.id] !== r.id) { a[p.id] = r.id; store.set('vw-alert', a); alertUser(`${p.name}: ${r.a.toLowerCase()}`); }
+  }
+  demo();
+}
+function demo() {
+  const F = acc.F, B = F.balance, a = acc, day = V.ny(now()).day, ds = a.day === day ? a.ds : a.eq, tg = F.targets[a.phase];
+  const floorDay = ds - F.day * (1 + ds), floor = Math.max(-F.max, floorDay);
+  $('phase').textContent = a.state === 'pass' ? 'обидві фази пройдено' : a.state === 'fail' ? `фаза ${a.phase + 1}: не пройдено` : `фаза ${a.phase + 1} з 2, ціль +${tg * 100}%`;
+  const real = a.log.filter((o) => !o.skipped), fin = real.filter((o) => o.done);
+  $('dtext').textContent = now() < start + 9.5 * 3600 && !real.length ? `Запущено. Перша сесія ${dm(nextOpen(Math.max(now(), start)))} о ${hm(nextOpen(Math.max(now(), start)))} за Києвом.` : `Триває з ${dm(start)}. Закрито угод: ${fin.length}, виграшних ${fin.length ? Math.round(fin.filter((o) => o.r > 0).length / fin.length * 100) : 0}%.`;
+  const bar = (v, bad) => `<div class="meter ${bad ? 'bad' : ''}"><i style="width:${Math.max(0, Math.min(100, v * 100))}%"></i></div>`;
+  $('stats').innerHTML = `<div>Баланс<b>${usd(B * (1 + a.eq))}</b><span class="mut">${usd(B * a.eq, true)}</span></div><div>До цілі<b>${usd(Math.max(0, B * (tg - a.eq)))}</b>${bar(a.eq / tg)}</div><div>Можна втратити до зупинки<b>${usd(B * (a.eq - floor))}</b>${bar((a.eq - floor) / F.max, true)}<small class="mut">${floor === floorDay ? 'денний ліміт 5%' : 'загальний ліміт 10%'}</small></div><div>Торгових днів у фазі<b>${a.days}</b><small class="mut">потрібно щонайменше ${F.minDays}</small></div>`;
+  const why = { stop: 'стоп', vwap: 'VWAP/діапазон', end: 'кінець сесії', limit: 'ліміт', target: 'ціль' };
+  $('log').hidden = !a.log.length;
+  $('log').tBodies[0].innerHTML = a.log.slice(-60).reverse().map((o) => `<tr><td>${dm(o.t.entryT)} ${hm(o.t.entryT)}</td><td>${SYM.find((p) => p.id === o.id).name}</td><td class="${o.t.dir > 0 ? 'buy' : 'sell'}">${o.t.dir > 0 ? 'Купівля' : 'Продаж'}</td><td>${o.skipped ? 'пропуск' : usd(o.w * B)}</td><td>${o.done ? hm(o.exitT + (o.why === 'end' ? 300 : 0)) : ''}</td><td>${o.skipped ? 'ліміт' : o.done ? why[o.why] : 'відкрита'}</td><td>${o.done ? usd(o.pnl, true) : ''}</td></tr>`).join('');
+  draw();
+}
+function draw() {
+  const c = $('chart'), q = acc.curve.filter((x) => x[2] === acc.curve[acc.curve.length - 1][2]); c.hidden = q.length < 2; if (c.hidden) return;
+  const W = c.clientWidth, H = c.clientHeight, D = devicePixelRatio || 1, g = c.getContext('2d'); c.width = W * D; c.height = H * D; g.scale(D, D);
+  const cs = (v) => { const e = document.createElement('i'); e.style.color = `var(${v})`; document.body.append(e); const r = getComputedStyle(e).color; e.remove(); return r; };
+  const tg = acc.F.targets[q[0][2]], hi = Math.max(tg, ...q.map((x) => x[1])) + 0.01, lo = -acc.F.max - 0.01, y = (v) => (hi - v) / (hi - lo) * H;
+  g.font = '13px system-ui';
+  for (const [v, col, n] of [[tg, '--buy', 'ціль'], [0, '--mut', 'старт'], [-acc.F.max, '--sell', 'ліміт']]) { g.fillStyle = cs(col); g.fillRect(0, y(v), W - 48, 1); g.fillText(n, W - 44, y(v) + 4); }
+  g.strokeStyle = cs('--ink'); g.lineWidth = 2; g.beginPath(); q.forEach((x, i) => g.lineTo(i / (q.length - 1) * (W - 50), y(x[1]))); g.stroke();
+}
+function alertUser(t) {
+  document.title = t;
+  if (audio) for (const d of [0, 0.35, 0.7]) { const o = audio.createOscillator(), v = audio.createGain(); v.gain.value = 0.2; o.frequency.value = 880; o.connect(v).connect(audio.destination); o.start(audio.currentTime + d); o.stop(audio.currentTime + d + 0.2); }
+  try { if ('Notification' in window && Notification.permission === 'granted') new Notification(t); } catch (e) { /* мобільний Chrome не дозволяє */ }
+}
+async function tick() {
+  clearTimeout(timer);
+  if (!key) { say('Щоб почати, додайте ключ котирувань.'); return; }
+  if (busy) return;
+  busy = true; lastTry = now(); say('Завантажую котирування…'); let wait = 0;
+  try {
+    for (const p of SYM) await load(p);
+    acc = V.account(st, start); say(`Оновлено о ${hm(now())} за Києвом.`);
+    // свіжої свічки ще немає: питаємо частіше, але в межах ліміту ключа
+    const k = V.ny(now()), on = trading(k.day) && k.min >= 575 && k.min < 966, want = Math.min(Math.floor(now() / 300) * 300, nyAt(k.day, 960));
+    const late = on && SYM.some((p) => { const b = st[p.id].bars; return b[b.length - 1].t + 300 < want; });
+    retry = late ? retry + 1 : 0; wait = late && retry < 6 ? 25 : on || (trading(k.day) && k.min >= 560 && k.min < 575) ? 300 - now() % 300 + 6 : 900;
+  } catch (e) {
+    wait = e.code === 401 ? 3600 : 65;
+    say(e.code === 401 ? 'Ключ не підійшов. Перевірте його в налаштуваннях.' : e.code === 429 ? 'Вичерпано ліміт запитів. Повторю за хвилину.' : 'Не вдалося отримати котирування: ' + e.message + '. Повторю за хвилину.');
+  }
+  busy = false; if (acc) render();
+  timer = setTimeout(tick, wait * 1000);
+}
+$('form').onsubmit = (e) => { e.preventDefault(); key = $('key').value.trim(); store.set('cfg', { ...store.get('cfg', { balance: 10000, risk: 0.5 }), key }); tick(); };
+$('bell').onclick = async () => { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission(); $('bell').textContent = 'Звук увімкнено'; };
+$('reset').onclick = () => { if (!confirm('Почати демо заново з $5000? Поточний результат зникне.')) return; start = nextOpen(now()) - 34200; store.set('vw-start', start); if (acc) { acc = V.account(st, start); render(); } };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && key && now() - lastTry > 30) tick(); });
+addEventListener('resize', () => acc && render());
+setInterval(() => { $('clock').textContent = hm(now()) + ' за Києвом'; if (acc && now() % 15 === 0) render(); }, 1000);
+tick();
+}
+</script>
+</body>
+</html>
