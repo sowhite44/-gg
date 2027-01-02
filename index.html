@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Форекс-рішення</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#23201d);--ink:light-dark(#14110f,#f3efe9);--mut:light-dark(#5d5650,#b0a79d);--line:light-dark(#cfc9c1,#3d3833);--buy:light-dark(#0b6b43,#3fbf87);--sell:light-dark(#b92d16,#ff7a61)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1160px;margin:auto;padding:20px max(4vw,16px) 56px}
+header{display:flex;flex-wrap:wrap;gap:4px 20px;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+h1{font-size:24px;margin:0;line-height:1.1}h2{font-size:21px;margin:0 0 10px;line-height:1.2}
+p{margin:0 0 10px}.mut{color:var(--mut)}small{font-size:14px}
+.warn{background:#c8371e;color:#fff;padding:12px 16px;margin-bottom:16px}
+.pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.box{background:var(--panel);padding:18px}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.act{font-size:clamp(32px,7vw,46px);font-weight:700;line-height:1.05;margin:10px 0 6px}
+.buy{color:var(--buy)}.sell{color:var(--sell)}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:2px solid var(--ink);margin:12px 0}
+.nums div{padding:8px 0;border-bottom:1px solid var(--line)}.nums b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+ul{margin:8px 0 12px;padding-left:20px}li{margin:3px 0}
+canvas{width:100%;height:220px;display:block;margin-top:10px}
+button,input{font:inherit;min-height:44px;border:1px solid var(--ink);background:transparent;color:inherit;padding:8px 14px;border-radius:0}
+button{cursor:pointer}button.main{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid #c8371e;outline-offset:2px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;align-items:end}
+label{display:block;font-size:14px}label input{width:100%;margin-top:4px;font-size:16px}
+section{margin-top:16px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);white-space:nowrap}th{border-bottom:2px solid var(--ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>Форекс-рішення</h1><span class="mut" id="clock"></span></header>
+<div class="warn"><b>Тільки демо-рахунок.</b> На даних 2023–2026 ця стратегія втрачала гроші: −39R за 197 угод. Деталі внизу.</div>
+<p id="status" role="status" class="mut"></p>
+<div class="pairs" id="pairs"></div>
+
+<section class="box" id="setup">
+  <h2>Налаштування</h2>
+  <p>Потрібен безкоштовний ключ котирувань: зареєструйтеся на <a href="https://twelvedata.com/pricing" target="_blank" rel="noopener" style="color:inherit">twelvedata.com</a>, скопіюйте API key і вставте сюди. Він зберігається лише у вашому браузері та надсилається тільки Twelve Data.</p>
+  <form class="form" id="form">
+    <label>API key<input id="key" type="password" autocomplete="off" required></label>
+    <label>Баланс, $<input id="balance" type="number" min="1" step="any" required></label>
+    <label>Ризик на угоду, %<input id="risk" type="number" min="0.1" max="1" step="0.05" required></label>
+    <button class="main">Зберегти</button>
+  </form>
+  <p style="margin-top:12px"><button id="bell" type="button">Увімкнути звук і сповіщення</button> <small class="mut">Працює, поки сторінка відкрита.</small></p>
+</section>
+
+<section class="box">
+  <h2>Сигнали за останні 30 днів</h2>
+  <p class="mut" id="sum">З'являться після завантаження котирувань.</p>
+  <div class="scroll"><table id="log" hidden><thead><tr><th>Час (Київ)</th><th>Пара</th><th>Дія</th><th>Вхід</th><th>Стоп</th><th>Тейк</th><th>Результат</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<section class="box">
+  <h2>Що показав тест на історії</h2>
+  <div class="scroll"><table><thead><tr><th>Період</th><th>Угод</th><th>Прибуткових</th><th>Разом</th><th>Найбільша просадка</th></tr></thead><tbody>
+  <tr><td>2018–2022</td><td>189</td><td>36%</td><td>+2,6R</td><td>23R</td></tr>
+  <tr><td>2023–2026</td><td>197</td><td>34%</td><td>−39,3R</td><td>48R</td></tr></tbody></table></div>
+  <p style="margin-top:10px"><small>R = ризик однієї угоди. За ризику 0,5% від початкового балансу −39R означає приблизно −20%. EURUSD і GBPUSD, 5-хвилинні дані OANDA, зі спредом 1,0 та 1,4 пункту. Роки 2023–2026 під час налаштування не використовувалися. Фільтр за середніми EMA/SMA 100/200 теж перевірено: усі 16 варіантів у 2023–2026 збиткові, тому EMA тут лише підказка.</small></p>
+</section>
+</div>
+<script src="engine.js"></script>
+<script>
+{
+const { Engine, track, lots, kyiv, kyivOffset } = SMC;
+const PAIRS = [
+  { id: 'EURUSD', api: 'EUR/USD', spread: 1.0 },
+  { id: 'GBPUSD', api: 'GBP/USD', spread: 1.4 },
+];
+const NEED = 19900, PAGE = 5000, FRESH = 600;
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* сховище переповнене: працюємо без кешу */ } },
+};
+let cfg = store.get('cfg', { key: '', balance: 10000, risk: 0.5 });
+const st = {};
+let audio = null, busy = false, timer = null;
+const now = () => Math.floor(Date.now() / 1000);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+const px = (v) => v.toFixed(5);
+const hm = (t, full) => { const s = new Date((t + kyivOffset(t)) * 1000).toISOString(); return (full ? s.slice(8, 10) + '.' + s.slice(5, 7) + ' ' : '') + s.slice(11, 16); };
+const say = (t) => { $('status').textContent = t; };
+
+for (const k of ['key', 'balance', 'risk']) $(k).value = cfg[k];
+$('pairs').innerHTML = PAIRS.map((p) => `<article class="box"><div class="top"><h2>${p.id}</h2><span class="mut" id="p-${p.id}"></span></div><div id="d-${p.id}"><div class="act">Немає даних</div><p>Додайте ключ у налаштуваннях.</p></div><canvas id="c-${p.id}" hidden role="img" aria-label="Графік ${p.id}, 5 хвилин"></canvas></article>`).join('');
+
+async function request(p, size, end) {
+  const q = new URLSearchParams({ symbol: p.api, interval: '5min', outputsize: size, timezone: 'UTC', apikey: cfg.key });
+  if (end) q.set('end_date', new Date(end * 1000).toISOString().slice(0, 19));
+  const r = await fetch('https://api.twelvedata.com/time_series?' + q);
+  const j = await r.json();
+  if (j.status === 'error' || !Array.isArray(j.values)) {
+    const e = new Error(j.message || 'невідома відповідь'); e.code = j.code; throw e;
+  }
+  return j.values.map((v) => ({ t: Date.parse(v.datetime.replace(' ', 'T') + 'Z') / 1000, o: +v.open, h: +v.high, l: +v.low, c: +v.close }))
+    .filter((b) => b.t + 300 <= now() && [b.t, b.o, b.h, b.l, b.c].every(Number.isFinite))
+    .sort((a, b) => a.t - b.t);
+}
+function merge(a, b) {
+  const m = new Map(a.map((x) => [x.t, x]));
+  for (const x of b) if (!m.has(x.t)) m.set(x.t, x);
+  return [...m.values()].sort((x, y) => x.t - y.t).slice(-NEED - 2000);
+}
+async function load(p) {
+  let bars = (st[p.id] && st[p.id].bars) || store.get('bars-' + p.id, []).map((x) => ({ t: x[0], o: x[1], h: x[2], l: x[3], c: x[4] }));
+  const last = bars.length ? bars[bars.length - 1].t : 0;
+  const miss = Math.ceil((now() - last) / 300) + 2;
+  if (miss < PAGE && bars.length >= NEED) bars = merge(bars, await request(p, Math.max(5, miss)));
+  else {
+    bars = await request(p, PAGE);
+    while (bars.length && bars.length < NEED) {
+      const more = await request(p, PAGE, bars[0].t - 300), n = bars.length;
+      bars = merge(bars, more);
+      if (bars.length === n) break;
+    }
+  }
+  store.set('bars-' + p.id, bars.map((b) => [b.t, b.o, b.h, b.l, b.c]));
+  const opts = { spreadPips: p.spread }, e = new Engine(opts), sigs = [];
+  bars.forEach((b, i) => { const s = e.push(b); if (s) sigs.push({ s, i }); });
+  st[p.id] = { bars, e, sigs: sigs.map(({ s, i }) => ({ ...s, pair: p.id, res: track(s, bars.slice(i + 1, i + 300), opts) })) };
+}
+
+function decide(p) {
+  const d = st[p.id], x = d.e.state(), s = d.sigs[d.sigs.length - 1], t = now(), k = kyiv(t);
+  const ctx = x.of.dir === 1 ? 'вгору' : x.of.dir === -1 ? 'вниз' : 'немає';
+  const why = [`Order Flow 1H: ${ctx}${x.of.dir && x.of.target !== null ? ', ціль ' + px(x.of.target) : ''}`];
+  const m = x.ema, emaLine = m.slow === null ? '' : `EMA 100/200 1H: ${m.fast > m.slow ? 'тренд угору' : 'тренд униз'} (${px(m.fast)} / ${px(m.slow)})`;
+  why.push(emaLine);
+  const today = s && kyiv(s.t).day === k.day;
+  if (today && s.res.status === 'open') {
+    const risk = Math.abs(s.entry - s.sl), slip = s.dir * (x.price - s.entry) / risk;
+    if (t - s.t < FRESH && slip < 0.25 && slip > -0.5) return { kind: 'go', s, why: [why[0], emaLine, `Знято ліквідність: ${s.sweep}`, `Злам структури 5m через ${px(s.ref)} з FVG`, `Ціль: ${s.target}`, x.range ? (s.dir * (s.entry - s.mid) <= 0 ? 'Вхід у вигідній половині діапазону доби' : 'Увага: вхід у невигідній половині діапазону доби') : ''] };
+    return { kind: 'hold', s, title: 'Угода в роботі', text: `Сигнал був о ${hm(s.t)}. Якщо ви його пропустили, не наздоганяйте ціну.`, why };
+  }
+  if (today) return { kind: 'wait', title: 'На сьогодні все', text: { sl: 'Сигнал закрився по стопу.', tp: 'Сигнал дійшов до тейка.', time: 'Сигнал закрито за часом.' }[s.res.status] + ' За правилами лише одна угода на день у парі.', why };
+  const wd = (k.day + 4) % 7;
+  if (wd === 0 || wd === 6) return { kind: 'wait', title: 'Ринок закритий', text: 'Повертайтеся в понеділок о 09:00.', why };
+  if (x.t && t - x.t > 1200) return { kind: 'wait', title: 'Дані застарілі', text: `Остання свічка закрилася о ${hm(x.t, true)}. Не торгуйте, поки дані не оновляться.`, why };
+  if (!d.e.inWindow(k.hour)) return { kind: 'wait', title: 'Чекаємо', text: 'Зараз не час для входу. Програма шукає угоди з 09:00 до 12:00 і з 14:00 до 17:00 за Києвом.', why };
+  const live = [1, -1].map((q) => x.setup[q] && [q, x.setup[q]]).filter(Boolean);
+  for (const [q, z] of live) why.push(`Знято ${z.name}; для ${q === 1 ? 'купівлі' : 'продажу'} потрібен злам ${z.ref !== null ? px(z.ref) : 'структури'}`);
+  return { kind: 'wait', title: 'Чекаємо', text: x.of.dir ? 'Входу поки немає: потрібні зняття ліквідності та злам структури за напрямком.' : 'Напрямок не підтверджений, тому угод немає.', why };
+}
+
+function render() {
+  const open = store.get('opened', {});
+  for (const p of PAIRS) {
+    if (!st[p.id]) continue;
+    const r = decide(p), s = r.s, x = st[p.id].e.state();
+    $('p-' + p.id).textContent = `${px(x.price)} о ${hm(x.t)}`;
+    const list = '<ul>' + r.why.filter(Boolean).map((w) => `<li>${esc(w)}</li>`).join('') + '</ul>';
+    const nums = s && `<div class="nums"><div>Вхід<b>${px(s.entry)}</b></div><div>Лот<b>${lots(cfg.balance, cfg.risk, s.entry, s.sl).toFixed(2)}</b></div><div>Стоп-лосс<b>${px(s.sl)}</b></div><div>Тейк-профіт<b>${px(s.tp)}</b></div></div>`;
+    let h;
+    if (r.kind === 'go') h = `<div class="act ${s.dir === 1 ? 'buy' : 'sell'}">${s.dir === 1 ? 'Купуйте' : 'Продавайте'} зараз</div><p>Сигнал о ${hm(s.t)}, діє до ${hm(s.t + FRESH)}. Ризик ${s.stopPips.toFixed(1)} п., прибуток/ризик ${s.rr.toFixed(1)}. Закрити до 22:00.</p>${nums}<p><b>Перевірте календар новин:</b> якщо протягом 30 хвилин виходить важлива новина, не відкривайте.</p>`;
+    else h = `<div class="act">${esc(r.title)}</div><p>${esc(r.text)}</p>${r.kind === 'hold' ? nums : ''}`;
+    $('d-' + p.id).innerHTML = h + list;
+    draw(p, s && kyiv(s.t).day === kyiv(now()).day ? s : null);
+    if (r.kind === 'go' && open[p.id] !== s.t) { open[p.id] = s.t; store.set('opened', open); alertUser(p.id, s); }
+  }
+  log();
+}
+function log() {
+  const all = PAIRS.flatMap((p) => (st[p.id] ? st[p.id].sigs : [])).filter((s) => s.t > now() - 30 * 86400).sort((a, b) => b.t - a.t);
+  if (!Object.keys(st).length) return;
+  const done = all.filter((s) => s.res.status !== 'open'), sum = done.reduce((a, s) => a + s.res.r, 0);
+  const fmt = (v) => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(1).replace('.', ',') + 'R';
+  $('sum').textContent = all.length ? `Закрито ${done.length}, разом ${fmt(sum)}. Це розрахунок за котируваннями, а не ваші реальні угоди.` : 'За останні 30 днів сигналів не було.';
+  $('log').hidden = !all.length;
+  $('log').tBodies[0].innerHTML = all.map((s) => `<tr><td>${hm(s.t, true)}</td><td>${s.pair}</td><td class="${s.dir === 1 ? 'buy' : 'sell'}">${s.dir === 1 ? 'Купівля' : 'Продаж'}</td><td>${px(s.entry)}</td><td>${px(s.sl)}</td><td>${px(s.tp)}</td><td>${s.res.status === 'open' ? 'відкрита' : fmt(s.res.r)}</td></tr>`).join('');
+}
+function draw(p, s) {
+  const c = $('c-' + p.id); c.hidden = false;
+  const W = c.clientWidth, H = c.clientHeight, D = devicePixelRatio || 1, g = c.getContext('2d');
+  c.width = W * D; c.height = H * D; g.scale(D, D);
+  const css = (v) => { const e = document.createElement('i'); e.style.color = `var(${v})`; document.body.append(e); const r = getComputedStyle(e).color; e.remove(); return r; };
+  const buy = css('--buy'), sell = css('--sell'), mut = css('--mut'), ink = css('--ink');
+  const a = st[p.id].bars.slice(-Math.floor((W - 62) / 5)), L = s ? [[s.entry, ink, 'вхід'], [s.sl, sell, 'стоп'], [s.tp, buy, 'тейк']] : [];
+  const hi = Math.max(...a.map((b) => b.h), ...L.map((l) => l[0])), lo = Math.min(...a.map((b) => b.l), ...L.map((l) => l[0]));
+  const y = (v) => 12 + ((hi - v) / (hi - lo || 1)) * (H - 24);
+  a.forEach((b, i) => {
+    g.fillStyle = b.c >= b.o ? buy : sell; const x = i * 5;
+    g.fillRect(x + 1.5, y(b.h), 1, Math.max(1, y(b.l) - y(b.h))); g.fillRect(x, y(Math.max(b.o, b.c)), 4, Math.max(1, Math.abs(y(b.o) - y(b.c))));
+  });
+  g.font = '13px system-ui';
+  if (L.length) for (const [v, col, n] of L) { g.fillStyle = col; g.fillRect(0, y(v), W - 48, 1); g.fillText(n, W - 44, y(v) + 4); }
+  else { g.fillStyle = mut; g.fillText(hi.toFixed(4), W - 50, 16); g.fillText(lo.toFixed(4), W - 50, H - 6); }
+}
+function alertUser(id, s) {
+  const t = `${id}: ${s.dir === 1 ? 'купуйте' : 'продавайте'} ${px(s.entry)}`;
+  document.title = t;
+  if (audio) for (const d of [0, 0.35, 0.7]) { const o = audio.createOscillator(), v = audio.createGain(); v.gain.value = 0.2; o.frequency.value = 880; o.connect(v).connect(audio.destination); o.start(audio.currentTime + d); o.stop(audio.currentTime + d + 0.2); }
+  try { if ('Notification' in window && Notification.permission === 'granted') new Notification(t, { body: `Стоп ${px(s.sl)}, тейк ${px(s.tp)}` }); } catch (e) { /* мобільний Chrome не дозволяє такі сповіщення */ }
+}
+
+async function tick() {
+  clearTimeout(timer);
+  if (!cfg.key) { say('Щоб почати, додайте ключ котирувань.'); return; }
+  if (busy) return;
+  busy = true; say('Завантажую котирування…');
+  let wait = 0;
+  try {
+    for (const p of PAIRS) await load(p);
+    say(`Оновлено о ${hm(now())} за Києвом.`);
+  } catch (e) {
+    wait = 65;
+    say(e.code === 401 ? 'Ключ не підійшов. Перевірте його в налаштуваннях.' : e.code === 429 ? 'Вичерпано ліміт запитів. Повторю за хвилину.' : 'Не вдалося отримати котирування: ' + e.message + '. Повторю за хвилину.');
+    if (e.code === 401) wait = 3600;
+  }
+  busy = false; render();
+  timer = setTimeout(tick, (wait || 300 - (now() % 300) + 8) * 1000);
+}
+$('form').onsubmit = (e) => {
+  e.preventDefault();
+  cfg = { key: $('key').value.trim(), balance: +$('balance').value, risk: Math.min(1, +$('risk').value) };
+  store.set('cfg', cfg); tick();
+};
+$('bell').onclick = async () => {
+  audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume();
+  if ('Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+  $('bell').textContent = 'Звук увімкнено';
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden && cfg.key) tick(); });
+addEventListener('resize', () => render());
+setInterval(() => { $('clock').textContent = hm(now()) + ' за Києвом'; if (now() % 30 === 0) render(); }, 1000);
+tick();
+}
+</script>
+</body>
+</html>

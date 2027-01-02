@@ -22,14 +22,17 @@
     minStopPips: 5,
     maxStopPips: 30,
     stopBufferPips: 1,
+    // Фільтр тренду за середніми 100/200: null або {tf:'1h'|'5m', type:'ema'|'sma', mode:'cross'|'price'}
+    // cross = 100 вище/нижче 200; price = ціна по один бік від обох
+    trend: null,
     maxTradesPerDay: 1,
     setupBars: 24,                // скільки 5m-свічок чекаємо слам після зняття
     // Звідки беремо напрямок: 'of' = 1H Order Flow (4.4), 'pd' = зняття PDL -> long, PDH -> short (12.2),
     // 'range' = тільки коли Order Flow немає (6.9), 'none' = без контексту (14.5)
     context: 'of',
-    useDiscount: true,            // купуємо в discount, продаємо в premium
+    useDiscount: false,           // true = входити лише в discount/premium (дає ~9 угод на рік на дві пари)
     useFvg: true,                 // слам має залишити FVG (displacement)
-    allowLimit: true,             // якщо RR з ринку малий, ставимо ліміт на 50% FVG
+    allowLimit: false,            // true = якщо RR з ринку малий, ліміт на 50% FVG
     newsBlock: [8.25, 9],         // без входів біля 08:30 NY: час NFP, CPI та інших даних США
   };
 
@@ -61,6 +64,24 @@
     return { day: Math.floor(k / 86400), hour: (((k % 86400) + 86400) % 86400) / 3600 };
   }
 
+  class Averages {
+    constructor(type) { this.type = type; this.a = []; this.n = 0; this.s100 = 0; this.s200 = 0; this.fast = null; this.slow = null; }
+    push(c) {
+      const a = this.a; a.push(c); this.n++; this.s100 += c; this.s200 += c;
+      if (this.n > 100) this.s100 -= a[a.length - 101];
+      if (this.n > 200) this.s200 -= a[a.length - 201];
+      if (a.length > 600) a.splice(0, 300);
+      const ema = this.type === 'ema';
+      if (this.n >= 100) this.fast = !ema || this.n === 100 ? this.s100 / 100 : this.fast + (c - this.fast) * 2 / 101;
+      if (this.n >= 200) this.slow = !ema || this.n === 200 ? this.s200 / 200 : this.slow + (c - this.slow) * 2 / 201;
+    }
+    dir(mode, price) {
+      if (this.slow === null) return 0;
+      if (mode === 'cross') return Math.sign(this.fast - this.slow);
+      return price > this.fast && price > this.slow ? 1 : price < this.fast && price < this.slow ? -1 : 0;
+    }
+  }
+
   class Engine {
     constructor(opts) {
       this.o = Object.assign({}, DEFAULTS, opts || {});
@@ -72,6 +93,8 @@
       this.fvg1h = { bull: [], bear: [] };
       this.of = { dir: 0, conf: { 1: 0, '-1': 0 }, targetHit: false, target: null, origin: null };
       this.touch = { 1: null, '-1': null };
+      this.ma = this.o.trend ? new Averages(this.o.trend.type) : null;
+      this.ema1h = new Averages('ema'); // лише підказка в інтерфейсі
       this.day = null; this.sess = {}; this.trades = 0;
       this.setup = { 1: null, '-1': null };
     }
@@ -82,6 +105,7 @@
       if (!this.day || k.day !== this.day.id) this._newDay(k.day);
       this._hour(b);
       this.m5.push(b); this.n++;
+      if (this.ma && this.o.trend.tf === '5m') this.ma.push(b.c);
       if (this.m5.length > 400) this.m5.splice(0, 100);
       const d = this.day;
       d.h = Math.max(d.h, b.h); d.l = Math.min(d.l, b.l);
@@ -167,6 +191,8 @@
      */
     _close1h(c) {
       const H = this.h1; H.push(c);
+      this.ema1h.push(c.c);
+      if (this.ma && this.o.trend.tf === '1h') this.ma.push(c.c);
       if (H.length > 300) H.splice(0, 100);
       const n = H.length;
       const sw = this.sw1h || (this.sw1h = { hi: null, lo: null, liveHi: [], liveLo: [] });
@@ -276,6 +302,7 @@
         if (!(dir === 1 ? b.c > s.ref : b.c < s.ref)) continue;
         this.setup[dir] = null; // злам відбувся: або беремо зараз, або пропускаємо
         if (!this._contextOk(dir)) continue;
+        if (this.ma && this.ma.dir(o.trend.mode, b.c) !== dir) continue;
         const z = this._fvg5(dir, s.i);
         if (o.useFvg && !z) continue;
         const sig = this._plan(dir, b, s, z);
@@ -336,7 +363,7 @@
     state() {
       const p = this.last ? this.last.c : null;
       return {
-        t: this.last ? this.last.t + 300 : null, price: p,
+        t: this.last ? this.last.t + 300 : null, price: p, ema: { fast: this.ema1h.fast, slow: this.ema1h.slow },
         of: this.of, range: this.range(), setup: this.setup, trades: this.trades,
         above: this.levels.hi.filter((x) => x.p > p).sort((a, b) => a.p - b.p).slice(0, 4),
         below: this.levels.lo.filter((x) => x.p < p).sort((a, b) => b.p - a.p).slice(0, 4),
